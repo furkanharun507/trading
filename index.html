@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ProChart Terminal — BIST & Kripto</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg-main: #131722;
+    --bg-panel: #1e222d;
+    --bg-hover: #2a2e39;
+    --border: #2a2e39;
+    --text-main: #d1d4dc;
+    --text-muted: #787b86;
+    --accent: #2962ff;
+    --green: #089981;
+    --red: #f23645;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif; }
+  body { background: var(--bg-main); color: var(--text-main); height: 100vh; display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+
+  /* Üst Bar */
+  .topbar { height: 42px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 8px; gap: 4px; font-size: 13px; }
+  .tb-btn { background: transparent; border: none; color: var(--text-main); padding: 5px 8px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 5px; font-weight: 500; white-space: nowrap; }
+  .tb-btn:hover, .tb-btn.active { background: var(--bg-hover); color: #fff; }
+  .tb-btn.active { color: var(--accent); }
+  .tb-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+  .symbol-box { font-weight: 700; font-size: 14px; color: #fff; padding: 4px 10px; background: var(--bg-hover); border-radius: 4px; cursor: pointer; }
+
+  /* Açılır Menüler */
+  .dropdown { position: relative; display: inline-block; }
+  .dropdown-menu { display: none; position: absolute; top: 36px; left: 0; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; min-width: 210px; z-index: 1000; box-shadow: 0 8px 24px rgba(0,0,0,0.5); padding: 6px 0; }
+  .dropdown-menu.show { display: block; }
+  .dd-item { padding: 7px 14px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  .dd-item:hover { background: var(--bg-hover); }
+  .dd-title { padding: 6px 14px; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .custom-tf-form { padding: 8px 12px; display: flex; gap: 6px; border-top: 1px solid var(--border); margin-top: 4px; }
+  .custom-tf-form input { width: 100%; background: var(--bg-main); border: 1px solid var(--border); color: #fff; padding: 5px 8px; border-radius: 4px; font-size: 12px; }
+  .custom-tf-form button { background: var(--accent); color: #fff; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; font-weight: 600; }
+
+  /* Ana Gövde */
+  .workspace { flex: 1; display: flex; overflow: hidden; }
+
+  /* Sol Çizim Araçları */
+  .leftbar { width: 46px; background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 6px; }
+  .tool-btn { width: 34px; height: 34px; border: none; background: transparent; color: var(--text-muted); border-radius: 5px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 16px; position: relative; }
+  .tool-btn:hover, .tool-btn.active { background: var(--bg-hover); color: #fff; }
+  .tool-btn.active { color: var(--accent); }
+
+  /* Orta Grafik Alanı */
+  .chart-area { flex: 1; position: relative; display: flex; flex-direction: column; overflow: hidden; }
+  #chart-container { flex: 1; width: 100%; height: 100%; position: relative; }
+  #drawing-canvas { position: absolute; top: 0; left: 0; pointer-events: none; z-index: 10; }
+  #drawing-canvas.drawing-active { pointer-events: auto; cursor: crosshair; }
+
+  /* Sol Üst Bilgi Katmanı (OHLC & Göstergeler) */
+  .chart-hud { position: absolute; top: 10px; left: 12px; z-index: 20; pointer-events: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+  .hud-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .hud-title { font-size: 15px; font-weight: 700; color: #fff; }
+  .hud-badge { background: rgba(41, 98, 255, 0.2); color: #5b8cff; padding: 2px 6px; border-radius: 3px; font-size: 11px; font-weight: 600; }
+  .ohlc-vals span { margin-right: 6px; font-family: monospace; font-size: 12px; }
+
+  /* Sağ Üst Para Birimi Seçici */
+  .currency-btn { position: absolute; top: 10px; right: 65px; z-index: 25; background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-main); padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .currency-btn:hover { background: var(--bg-hover); color: #fff; }
+
+  /* Replay Kontrol Barı */
+  .replay-bar { display: none; position: absolute; bottom: 45px; left: 50%; transform: translateX(-50%); background: var(--bg-panel); border: 1px solid var(--border); padding: 6px 14px; border-radius: 8px; z-index: 30; align-items: center; gap: 10px; box-shadow: 0 4px 16px rgba(0,0,0,0.6); }
+  .replay-bar.show { display: flex; }
+
+  /* Sağ İzleme Listesi */
+  .rightbar { width: 260px; background: var(--bg-panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+  .rb-header { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 13px; }
+  .rb-add { display: flex; padding: 6px 8px; gap: 4px; border-bottom: 1px solid var(--border); }
+  .rb-add input { flex: 1; background: var(--bg-main); border: 1px solid var(--border); color: #fff; padding: 5px 8px; border-radius: 4px; font-size: 12px; text-transform: uppercase; }
+  .rb-add button { background: var(--bg-hover); border: none; color: #fff; padding: 0 10px; border-radius: 4px; cursor: pointer; }
+  .watchlist { flex: 1; overflow-y: auto; }
+  .wl-group { padding: 6px 12px; font-size: 11px; color: var(--text-muted); background: rgba(0,0,0,0.2); font-weight: 700; }
+  .wl-item { display: grid; grid-template-columns: 1.2fr 1fr 0.9fr; padding: 8px 12px; border-bottom: 1px solid rgba(42,46,57,0.5); cursor: pointer; font-size: 12px; align-items: center; }
+  .wl-item:hover, .wl-item.active { background: var(--bg-hover); }
+  .wl-sym { font-weight: 700; color: #fff; }
+  .wl-sub { font-size: 10px; color: var(--text-muted); }
+  .wl-price { text-align: right; font-family: monospace; font-size: 12px; }
+  .wl-chg { text-align: right; font-family: monospace; font-size: 12px; }
+  .up { color: var(--green); }
+  .down { color: var(--red); }
+
+  /* Alt Bar (Ölçek & Durum) */
+  .bottombar { height: 28px; background: var(--bg-panel); border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; color: var(--text-muted); }
+  .scale-btns { display: flex; gap: 6px; }
+  .scale-btn { background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 2px 6px; border-radius: 3px; font-weight: 600; }
+  .scale-btn.active { color: var(--accent); background: rgba(41,98,255,0.15); }
+
+  /* Toast Bildirim */
+  .toast { position: fixed; bottom: 40px; right: 280px; background: #2962ff; color: #fff; padding: 8px 14px; border-radius: 6px; font-size: 12px; z-index: 9999; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+</style>
+</head>
+<body>
+
+  <!-- ÜST ARAÇ ÇUBUĞU -->
+  <div class="topbar">
+    <div class="symbol-box" id="active-symbol-btn" onclick="focusSymbolInput()">THYAO.IS</div>
+    <div class="tb-sep"></div>
+
+    <!-- Zaman Dilimleri ve Özel Aralık Ekleme -->
+    <div id="tf-buttons" style="display:flex; gap:2px;"></div>
+    <div class="dropdown">
+      <button class="tb-btn" onclick="toggleMenu('tf-menu')">▾</button>
+      <div class="dropdown-menu" id="tf-menu">
+        <div class="dd-title">Standart Aralıklar</div>
+        <div class="dd-item" onclick="selectTimeframe('1m')">1 dakika</div>
+        <div class="dd-item" onclick="selectTimeframe('5m')">5 dakika</div>
+        <div class="dd-item" onclick="selectTimeframe('15m')">15 dakika</div>
+        <div class="dd-item" onclick="selectTimeframe('1h')">1 saat</div>
+        <div class="dd-item" onclick="selectTimeframe('4h')">4 saat</div>
+        <div class="dd-item" onclick="selectTimeframe('1d')">1 gün</div>
+        <div class="dd-title">Özel Aralık Ekle (Örn: 7m, 3h, 12m)</div>
+        <div class="custom-tf-form">
+          <input type="text" id="custom-tf-input" placeholder="3h, 7m, 45m...">
+          <button onclick="addCustomTimeframe()">Ekle</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="tb-sep"></div>
+
+    <!-- Göstergeler ve Profiller -->
+    <div class="dropdown">
+      <button class="tb-btn" onclick="toggleMenu('ind-menu')">📊 Göstergeler & Profiller</button>
+      <div class="dropdown-menu" id="ind-menu" style="min-width:250px;">
+        <div class="dd-title">Hareketli Ortalamalar</div>
+        <div class="dd-item" onclick="toggleIndicator('ema20')"><span>EMA 20 (Üssel)</span><span id="st-ema20">Kapalı</span></div>
+        <div class="dd-item" onclick="toggleIndicator('ema50')"><span>EMA 50 (Üssel)</span><span id="st-ema50">Açık</span></div>
+        <div class="dd-item" onclick="toggleIndicator('ema200')"><span>EMA 200 (Ana Trend)</span><span id="st-ema200">Açık</span></div>
+        <div class="dd-title">Hacim & Profiller</div>
+        <div class="dd-item" onclick="toggleIndicator('vol')"><span>Hacim (Volume)</span><span id="st-vol">Açık</span></div>
+        <div class="dd-item" onclick="toggleIndicator('vp')"><span>Görünür Aralık Hacim Profili (VPVR)</span><span id="st-vp">Açık</span></div>
+      </div>
+    </div>
+
+    <!-- Çubuk Tekrar Oynatma (Replay) -->
+    <button class="tb-btn" id="replay-toggle-btn" onclick="toggleReplayMode()">⏪ Tekrar Oynat</button>
+
+    <div style="flex:1;"></div>
+    <span id="data-source-status" style="font-size:11px; color:var(--green); margin-right:8px;">● Bağlı</span>
+  </div>
+
+  <!-- ANA ÇALIŞMA ALANI -->
+  <div class="workspace">
+    <!-- SOL ÇİZİM ÇUBUĞU -->
+    <div class="leftbar">
+      <button class="tool-btn active" id="tool-cursor" title="İmleç" onclick="setTool('cursor')">✛</button>
+      <button class="tool-btn" id="tool-trend" title="Trend Çizgisi" onclick="setTool('trend')">╱</button>
+      <button class="tool-btn" id="tool-hline" title="Yatay Destek/Direnç" onclick="setTool('hline')">―</button>
+      <button class="tool-btn" id="tool-fib" title="Fib Düzeltmesi" onclick="setTool('fib')">☰</button>
+      <button class="tool-btn" id="tool-rect" title="Kutu / Bölge" onclick="setTool('rect')">▭</button>
+      <button class="tool-btn" id="tool-ruler" title="Cetvel (Fiyat & % Ölçüm)" onclick="setTool('ruler')">📏</button>
+      <div style="width:24px; height:1px; background:var(--border); margin:4px 0;"></div>
+      <button class="tool-btn" title="Son Çizimi Geri Al" onclick="undoDrawing()">↩</button>
+      <button class="tool-btn" title="Tüm Çizimleri Sil" onclick="clearDrawings()">🗑</button>
+    </div>
+
+    <!-- ORTA GRAFİK -->
+    <div class="chart-area">
+      <div class="chart-hud">
+        <div class="hud-row">
+          <span class="hud-title" id="hud-symbol">THYAO.IS</span>
+          <span class="hud-badge" id="hud-tf">15m</span>
+          <span class="hud-badge" id="hud-exchange">BIST</span>
+          <div class="ohlc-vals" id="hud-ohlc"></div>
+        </div>
+        <div class="hud-row" style="color:var(--text-muted); font-size:11px;" id="hud-inds">
+          EMA 50 • EMA 200 • VPVR Aktif
+        </div>
+      </div>
+
+      <!-- Para Birimi Seçici -->
+      <div class="dropdown" style="position:absolute; top:10px; right:70px; z-index:25;">
+        <button class="currency-btn" id="curr-btn" onclick="toggleMenu('curr-menu')">TRY</button>
+        <div class="dropdown-menu" id="curr-menu" style="right:0; left:auto; min-width:110px;">
+          <div class="dd-item" onclick="setCurrency('ORIGINAL')">Orijinal</div>
+          <div class="dd-item" onclick="setCurrency('TRY')">TRY (₺)</div>
+          <div class="dd-item" onclick="setCurrency('USD')">USD ($)</div>
+        </div>
+      </div>
+
+      <div id="chart-container">
+        <canvas id="drawing-canvas"></canvas>
+      </div>
+
+      <!-- Replay Kontrol Çubuğu -->
+      <div class="replay-bar" id="replay-bar">
+        <span style="font-size:12px; color:#5b8cff; font-weight:600;">⏪ Tekrar Oynatma</span>
+        <button class="tb-btn" onclick="replayStep()">⏭ İleri Sar (+1 Mum)</button>
+        <button class="tb-btn" id="replay-play-btn" onclick="toggleReplayPlay()">▶ Oynat</button>
+        <button class="tb-btn" style="color:var(--red);" onclick="stopReplay()">✕ Çık</button>
+      </div>
+    </div>
+
+    <!-- SAĞ İZLEME LİSTESİ -->
+    <div class="rightbar">
+      <div class="rb-header">
+        <span>İzleme Listesi</span>
+        <span style="font-size:11px; color:var(--text-muted);">BIST & Kripto</span>
+      </div>
+      <div class="rb-add">
+        <input type="text" id="new-sym-input" placeholder="Sembol ekle (Örn: PLTUR.IS)">
+        <button onclick="addWatchlistSymbol()">+</button>
+      </div>
+      <div class="watchlist" id="watchlist-container"></div>
+    </div>
+  </div>
+
+  <!-- ALT DURUM & ÖLÇEK ÇUBUĞU -->
+  <div class="bottombar">
+    <div id="clock-utc">UTC+3</div>
+    <div class="scale-btns">
+      <button class="scale-btn" id="sc-pct" onclick="setScaleMode('pct')">%</button>
+      <button class="scale-btn" id="sc-log" onclick="setScaleMode('log')">log</button>
+      <button class="scale-btn active" id="sc-auto" onclick="setScaleMode('auto')">otomatik</button>
+      <button class="scale-btn" onclick="chart.timeScale().fitContent()">Sığdır</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+// ==================== DURUM & AYARLAR ====================
+let state = {
+  symbol: 'THYAO.IS',
+  timeframe: '15m',
+  pinnedTFs: ['1m', '5m', '7m', '15m', '1h', '3h', '4h', '1d'],
+  currency: 'ORIGINAL', // ORIGINAL, TRY, USD
+  usdTryRate: 34.85,
+  rawCandles: [],
+  displayCandles: [],
+  indicators: { ema20: false, ema50: true, ema200: true, vol: true, vp: true },
+  tool: 'cursor',
+  drawings: [],
+  currentDrawing: null,
+  replayMode: false,
+  replayIndex: null,
+  replayTimer: null
+};
+
+const defaultWatchlist = [
+  { group: 'BIST HİSSELERİ', items: ['THYAO.IS', 'ASELS.IS', 'PLTUR.IS', 'KTLEV.IS', 'DOFRB.IS', 'GENKM.IS', 'EREGL.IS', 'KCHOL.IS'] },
+  { group: 'KRİPTO (BINANCE)', items: ['BTCUSDT', 'ETHUSDT', 'LRCUSDT', 'SOLUSDT', 'AVAXUSDT'] }
+];
+
+// ==================== GRAFİK KURULUMU ====================
+const chartContainer = document.getElementById('chart-container');
+const chart = LightweightCharts.createChart(chartContainer, {
+  layout: { background: { color: '#131722' }, textColor: '#d1d4dc' },
+  grid: { vertLines: { color: '#1e222d' }, horzLines: { color: '#1e222d' } },
+  crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+  rightPriceScale: { borderColor: '#2a2e39', autoScale: true },
+  timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false }
+});
+
+const candleSeries = chart.addCandlestickSeries({
+  upColor: '#089981', downColor: '#f23645', borderVisible: false,
+  wickUpColor: '#089981', wickDownColor: '#f23645'
+});
+
+const volumeSeries = chart.addHistogramSeries({
+  priceFormat: { type: 'volume' }, priceScaleId: '',
+  scaleMargins: { top: 0.82, bottom: 0 }
+});
+
+const ema20Series = chart.addLineSeries({ color: '#ff9800', lineWidth: 1, visible: false });
+const ema50Series = chart.addLineSeries({ color: '#2962ff', lineWidth: 2, visible: true });
+const ema200Series = chart.addLineSeries({ color: '#e91e63', lineWidth: 2, visible: true });
+
+// ==================== ÖZEL ZAMAN ARALIĞI & RESAMPLING ====================
+function parseTimeframeSeconds(tf) {
+  const match = tf.trim().toLowerCase().match(/^(\d+)([smhd])$/);
+  if (!match) return null;
+  const val = parseInt(match[1], 10);
+  const unit = match[2];
+  const mult = { s: 1, m: 60, h: 3600, d: 86400 }[unit];
+  return val * mult;
+}
+
+function resampleCandles(candles, targetSeconds) {
+  if (!candles.length || !targetSeconds) return candles;
+  const result = [];
+  let bucket = null;
+
+  for (const c of candles) {
+    const bucketTime = Math.floor(c.time / targetSeconds) * targetSeconds;
+    if (!bucket || bucket.time !== bucketTime) {
+      if (bucket) result.push(bucket);
+      bucket = { time: bucketTime, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume || 0 };
+    } else {
+      bucket.high = Math.max(bucket.high, c.high);
+      bucket.low = Math.min(bucket.low, c.low);
+      bucket.close = c.close;
+      bucket.volume += (c.volume || 0);
+    }
+  }
+  if (bucket) result.push(bucket);
+  return result;
+}
+
+function renderTimeframeButtons() {
+  const container = document.getElementById('tf-buttons');
+  container.innerHTML = '';
+  state.pinnedTFs.forEach(tf => {
+    const btn = document.createElement('button');
+    btn.className = 'tb-btn' + (state.timeframe === tf ? ' active' : '');
+    btn.textContent = tf;
+    btn.onclick = () => selectTimeframe(tf);
+    container.appendChild(btn);
+  });
+}
+
+function addCustomTimeframe() {
+  const input = document.getElementById('custom-tf-input');
+  const val = input.value.trim().toLowerCase();
+  if (!parseTimeframeSeconds(val)) {
+    showToast('Geçersiz format! Örnek: 7m, 3h, 12m, 2d');
+    return;
+  }
+  if (!state.pinnedTFs.includes(val)) {
+    state.pinnedTFs.push(val);
+    renderTimeframeButtons();
+  }
+  input.value = '';
+  toggleMenu('tf-menu');
+  selectTimeframe(val);
+}
+
+function selectTimeframe(tf) {
+  state.timeframe = tf;
+  document.getElementById('hud-tf').textContent = tf;
+  renderTimeframeButtons();
+  loadMarketData();
+}
+
+// ==================== VERİ ÇEKME MOTORU (BIST & BİNANCE) ====================
+async function fetchUsdTry() {
+  try {
+    const res = await fetch('https://api.binance.com/api/v3/ticker/price?symbol=USDTTRY');
+    const data = await res.json();
+    if (data.price) state.usdTryRate = parseFloat(data.price);
+  } catch (e) {}
+}
+
+async function fetchBinanceCandles(symbol, tf) {
+  const sec = parseTimeframeSeconds(tf) || 900;
+  // Özel aralık (örn: 7m, 3h) ise baz veri olarak 1m veya 1h çekip birleştir
+  let baseInterval = '15m';
+  if (sec < 3600) baseInterval = '1m';
+  else if (sec < 86400) baseInterval = '1h';
+  else baseInterval = '1d';
+
+  const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${baseInterval}&limit=1000`;
+  const res = await fetch(url);
+  const raw = await res.json();
+  const parsed = raw.map(k => ({
+    time: Math.floor(k[0] / 1000),
+    open: parseFloat(k[1]),
+    high: parseFloat(k[2]),
+    low: parseFloat(k[3]),
+    close: parseFloat(k[4]),
+    volume: parseFloat(k[5])
+  }));
+  return resampleCandles(parsed, sec);
+}
+
+async function fetchBistCandles(symbol, tf) {
+  const sec = parseTimeframeSeconds(tf) || 900;
+  let yfInterval = '15m';
+  let yfRange = '1mo';
+  if (sec < 3600) { yfInterval = '5m'; yfRange = '1mo'; }
+  else if (sec < 86400) { yfInterval = '1h'; yfRange = '6mo'; }
+  else { yfInterval = '1d'; yfRange = '2y'; }
+
+  // 1. Öncelik: Yerel Python sunucusu varsa (localhost:5000) oradan çek
+  try {
+    const localRes = await fetch(`http://localhost:5000/bist?symbol=${symbol}&interval=${yfInterval}&period=${yfRange}`);
+    if (localRes.ok) {
+      const localData = await localRes.json();
+      if (localData.length > 0) return resampleCandles(localData, sec);
+    }
+  } catch (e) {}
+
+  // 2. Öncelik: CORS Proxy üzerinden Yahoo Finance BIST verisi
+  const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?interval=${yfInterval}&range=${yfRange}`;
+  const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`;
+
+  const res = await fetch(proxyUrl);
+  const json = await res.json();
+  const result = json.chart.result[0];
+  const timestamps = result.timestamp;
+  const quote = result.indicators.quote[0];
+
+  const parsed = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    if (quote.open[i] !== null && quote.close[i] !== null) {
+      parsed.push({
+        time: timestamps[i],
+        open: quote.open[i],
+        high: quote.high[i],
+        low: quote.low[i],
+        close: quote.close[i],
+        volume: quote.volume[i] || 0
+      });
+    }
+  }
+  return resampleCandles(parsed, sec);
+}
+
+async function loadMarketData() {
+  const statusEl = document.getElementById('data-source-status');
+  statusEl.textContent = '⏳ Yükleniyor...';
+  statusEl.style.color = '#ff9800';
+
+  const isBist = state.symbol.endsWith('.IS');
+  document.getElementById('hud-symbol').textContent = state.symbol;
+  document.getElementById('hud-exchange').textContent = isBist ? 'BIST' : 'BINANCE';
+  document.getElementById('active-symbol-btn').textContent = state.symbol;
+
+  try {
+    await fetchUsdTry();
+    const candles = isBist
+      ? await fetchBistCandles(state.symbol, state.timeframe)
+      : await fetchBinanceCandles(state.symbol, state.timeframe);
+
+    state.rawCandles = candles;
+    applyCurrencyAndRender();
+
+    statusEl.textContent = isBist ? '● BIST Bağlı' : '● Binance Canlı';
+    statusEl.style.color = 'var(--green)';
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = '● Veri Hatası (Proxy/Bağlantı)';
+    statusEl.style.color = 'var(--red)';
+    showToast('BIST verisi proxy üzerinden alınamadı. Yerel Python köprüsünü başlatabilir veya tekrar deneyebilirsiniz.');
+  }
+}
+
+// ==================== PARA BİRİMİ DÖNÜŞÜMÜ & HESAPLAMALAR ====================
+function applyCurrencyAndRender() {
+  const isBist = state.symbol.endsWith('.IS');
+  let mult = 1;
+  let label = isBist ? 'TRY' : 'USDT';
+
+  if (state.currency === 'TRY' && !isBist) { mult = state.usdTryRate; label = 'TRY'; }
+  if (state.currency === 'USD' && isBist) { mult = 1 / state.usdTryRate; label = 'USD'; }
+  document.getElementById('curr-btn').textContent = label;
+
+  let converted = state.rawCandles.map(c => ({
+    time: c.time,
+    open: c.open * mult,
+    high: c.high * mult,
+    low: c.low * mult,
+    close: c.close * mult,
+    volume: c.volume
+  }));
+
+  if (state.replayMode && state.replayIndex !== null) {
+    converted = converted.slice(0, state.replayIndex + 1);
+  }
+
+  state.displayCandles = converted;
+  candleSeries.setData(converted);
+
+  volumeSeries.setData(converted.map(c => ({
+    time: c.time,
+    value: c.volume,
+    color: c.close >= c.open ? 'rgba(8,153,129,0.45)' : 'rgba(242,54,69,0.45)'
+  })));
+
+  ema20Series.setData(calcEMA(converted, 20));
+  ema50Series.setData(calcEMA(converted, 50));
+  ema200Series.setData(calcEMA(converted, 200));
+
+  updateHUD(converted[converted.length - 1]);
+  redrawCanvas();
+}
+
+function calcEMA(data, period) {
+  const k = 2 / (period + 1);
+  let ema = null;
+  return data.map(d => {
+    ema = ema === null ? d.close : d.close * k + ema * (1 - k);
+    return { time: d.time, value: ema };
+  });
+}
+
+function updateHUD(bar) {
+  if (!bar) return;
+  const isUp = bar.close >= bar.open;
+  const cls = isUp ? 'up' : 'down';
+  const dec = bar.close < 1 ? 4 : 2;
+  document.getElementById('hud-ohlc').innerHTML = `
+    <span>A:<b class="${cls}">${bar.open.toFixed(dec)}</b></span>
+    <span>Y:<b class="${cls}">${bar.high.toFixed(dec)}</b></span>
+    <span>D:<b class="${cls}">${bar.low.toFixed(dec)}</b></span>
+    <span>K:<b class="${cls}">${bar.close.toFixed(dec)}</b></span>
+  `;
+}
+
+chart.subscribeCrosshairMove(param => {
+  if (param.time && param.seriesData.get(candleSeries)) {
+    updateHUD(param.seriesData.get(candleSeries));
+  }
+  redrawCanvas();
+});
+
+// ==================== ÇİZİM ARAÇLARI & VPVR CANVAS ====================
+const canvas = document.getElementById('drawing-canvas');
+const ctx = canvas.getContext('2d');
+
+function resizeCanvas() {
+  canvas.width = chartContainer.clientWidth;
+  canvas.height = chartContainer.clientHeight;
+  redrawCanvas();
+}
+window.addEventListener('resize', resizeCanvas);
+chart.timeScale().subscribeVisibleLogicalRangeChange(redrawCanvas);
+
+function setTool(t) {
+  state.tool = t;
+  document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+  const activeBtn = document.getElementById('tool-' + t);
+  if (activeBtn) activeBtn.classList.add('active');
+  canvas.classList.toggle('drawing-active', t !== 'cursor');
+}
+
+canvas.addEventListener('mousedown', e => {
+  if (state.tool === 'cursor') return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const time = chart.timeScale().coordinateToTime(x);
+  const price = candleSeries.coordinateToPrice(y);
+  if (time === null || price === null) return;
+
+  state.currentDrawing = { type: state.tool, t1: time, p1: price, t2: time, p2: price };
+  if (state.tool === 'hline') {
+    state.drawings.push(state.currentDrawing);
+    state.currentDrawing = null;
+    setTool('cursor');
+    redrawCanvas();
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (!state.currentDrawing) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const time = chart.timeScale().coordinateToTime(x);
+  const price = candleSeries.coordinateToPrice(y);
+  if (time !== null && price !== null) {
+    state.currentDrawing.t2 = time;
+    state.currentDrawing.p2 = price;
+    redrawCanvas();
+  }
+});
+
+canvas.addEventListener('mouseup', () => {
+  if (state.currentDrawing) {
+    state.drawings.push(state.currentDrawing);
+    state.currentDrawing = null;
+    setTool('cursor');
+    redrawCanvas();
+  }
+});
+
+function undoDrawing() { state.drawings.pop(); redrawCanvas(); }
+function clearDrawings() { state.drawings = []; redrawCanvas(); }
+
+function redrawCanvas() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 1. Görünür Aralık Hacim Profili (VPVR)
+  if (state.indicators.vp && state.displayCandles.length > 0) {
+    drawVolumeProfile();
+  }
+
+  // 2. Kullanıcı Çizimleri
+  const all = state.currentDrawing ? [...state.drawings, state.currentDrawing] : state.drawings;
+  all.forEach(d => {
+    const x1 = chart.timeScale().timeToCoordinate(d.t1);
+    const y1 = candleSeries.priceToCoordinate(d.p1);
+    const x2 = chart.timeScale().timeToCoordinate(d.t2);
+    const y2 = candleSeries.priceToCoordinate(d.p2);
+    if (y1 === null) return;
+
+    ctx.strokeStyle = '#2962ff';
+    ctx.lineWidth = 2;
+
+    if (d.type === 'hline') {
+      ctx.beginPath(); ctx.moveTo(0, y1); ctx.lineTo(canvas.width - 60, y1); ctx.stroke();
+    } else if (d.type === 'trend' && x1 !== null && x2 !== null && y2 !== null) {
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    } else if (d.type === 'rect' && x1 !== null && x2 !== null && y2 !== null) {
+      ctx.fillStyle = 'rgba(41, 98, 255, 0.15)';
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    } else if (d.type === 'fib' && x1 !== null && x2 !== null && y2 !== null) {
+      const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+      levels.forEach(lvl => {
+        const py = y1 + (y2 - y1) * lvl;
+        ctx.strokeStyle = lvl === 0.618 ? '#f23645' : '#787b86';
+        ctx.beginPath(); ctx.moveTo(Math.min(x1, x2), py); ctx.lineTo(Math.max(x1, x2), py); ctx.stroke();
+        ctx.fillStyle = '#d1d4dc';
+        ctx.font = '10px monospace';
+        ctx.fillText(lvl.toFixed(3), Math.max(x1, x2) + 4, py + 3);
+      });
+    } else if (d.type === 'ruler' && x1 !== null && x2 !== null && y2 !== null) {
+      const pct = (((d.p2 - d.p1) / d.p1) * 100).toFixed(2);
+      ctx.fillStyle = d.p2 >= d.p1 ? 'rgba(8,153,129,0.2)' : 'rgba(242,54,69,0.2)';
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`${pct}% (${(d.p2 - d.p1).toFixed(2)})`, x2 + 6, y2);
+    }
+  });
+}
+
+function drawVolumeProfile() {
+  const bins = 24;
+  const visible = state.displayCandles.slice(-120);
+  if (!visible.length) return;
+  let minP = Infinity, maxP = -Infinity;
+  visible.forEach(c => { if (c.low < minP) minP = c.low; if (c.high > maxP) maxP = c.high; });
+  const step = (maxP - minP) / bins;
+  if (step <= 0) return;
+
+  const profile = Array.from({ length: bins }, () => ({ up: 0, down: 0 }));
+  visible.forEach(c => {
+    const idx = Math.min(bins - 1, Math.floor((c.close - minP) / step));
+    if (c.close >= c.open) profile[idx].up += c.volume;
+    else profile[idx].down += c.volume;
+  });
+
+  const maxVol = Math.max(...profile.map(p => p.up + p.down));
+  const rightEdge = canvas.width - 65;
+  const maxBarWidth = 110;
+
+  profile.forEach((p, i) => {
+    const price = minP + (i + 0.5) * step;
+    const y = candleSeries.priceToCoordinate(price);
+    if (y === null) return;
+    const totalW = ((p.up + p.down) / maxVol) * maxBarWidth;
+    const upW = (p.up / (p.up + p.down || 1)) * totalW;
+    ctx.fillStyle = 'rgba(41, 98, 255, 0.28)';
+    ctx.fillRect(rightEdge - totalW, y - 4, upW, 8);
+    ctx.fillStyle = 'rgba(255, 152, 0, 0.28)';
+    ctx.fillRect(rightEdge - totalW + upW, y - 4, totalW - upW, 8);
+  });
+}
+
+// ==================== GÖSTERGELER, REPLAY & İZLEME LİSTESİ ====================
+function toggleIndicator(key) {
+  state.indicators[key] = !state.indicators[key];
+  document.getElementById('st-' + key).textContent = state.indicators[key] ? 'Açık' : 'Kapalı';
+  ema20Series.applyOptions({ visible: state.indicators.ema20 });
+  ema50Series.applyOptions({ visible: state.indicators.ema50 });
+  ema200Series.applyOptions({ visible: state.indicators.ema200 });
+  volumeSeries.applyOptions({ visible: state.indicators.vol });
+  redrawCanvas();
+}
+
+function toggleReplayMode() {
+  if (state.replayMode) { stopReplay(); return; }
+  state.replayMode = true;
+  state.replayIndex = Math.max(20, Math.floor(state.rawCandles.length * 0.7));
+  document.getElementById('replay-bar').classList.add('show');
+  document.getElementById('replay-toggle-btn').classList.add('active');
+  applyCurrencyAndRender();
+}
+
+function replayStep() {
+  if (state.replayIndex < state.rawCandles.length - 1) {
+    state.replayIndex++;
+    applyCurrencyAndRender();
+  } else {
+    stopReplay();
+  }
+}
+
+function toggleReplayPlay() {
+  const btn = document.getElementById('replay-play-btn');
+  if (state.replayTimer) {
+    clearInterval(state.replayTimer);
+    state.replayTimer = null;
+    btn.textContent = '▶ Oynat';
+  } else {
+    btn.textContent = '⏸ Duraklat';
+    state.replayTimer = setInterval(replayStep, 600);
+  }
+}
+
+function stopReplay() {
+  state.replayMode = false;
+  state.replayIndex = null;
+  if (state.replayTimer) clearInterval(state.replayTimer);
+  state.replayTimer = null;
+  document.getElementById('replay-bar').classList.remove('show');
+  document.getElementById('replay-toggle-btn').classList.remove('active');
+  applyCurrencyAndRender();
+}
+
+function setCurrency(curr) {
+  state.currency = curr;
+  toggleMenu('curr-menu');
+  applyCurrencyAndRender();
+}
+
+function setScaleMode(mode) {
+  document.querySelectorAll('.scale-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('sc-' + mode).classList.add('active');
+  chart.priceScale('right').applyOptions({
+    mode: mode === 'log' ? LightweightCharts.PriceScaleMode.Logarithmic
+        : mode === 'pct' ? LightweightCharts.PriceScaleMode.Percentage
+        : LightweightCharts.PriceScaleMode.Normal,
+    autoScale: mode === 'auto'
+  });
+}
+
+function renderWatchlist() {
+  const container = document.getElementById('watchlist-container');
+  container.innerHTML = '';
+  defaultWatchlist.forEach(grp => {
+    const gTitle = document.createElement('div');
+    gTitle.className = 'wl-group';
+    gTitle.textContent = grp.group;
+    container.appendChild(gTitle);
+
+    grp.items.forEach(sym => {
+      const row = document.createElement('div');
+      row.className = 'wl-item' + (state.symbol === sym ? ' active' : '');
+      row.innerHTML = `
+        <div><div class="wl-sym">${sym.replace('.IS','')}</div><div class="wl-sub">${sym.endsWith('.IS') ? 'BIST' : 'BINANCE'}</div></div>
+        <div class="wl-price" id="wlp-${sym}">—</div>
+        <div class="wl-chg" id="wlc-${sym}">—</div>
+      `;
+      row.onclick = () => {
+        state.symbol = sym;
+        renderWatchlist();
+        loadMarketData();
+      };
+      container.appendChild(row);
+    });
+  });
+}
+
+function addWatchlistSymbol() {
+  const input = document.getElementById('new-sym-input');
+  let sym = input.value.trim().toUpperCase();
+  if (!sym) return;
+  if (!sym.endsWith('.IS') && !sym.endsWith('USDT')) sym += '.IS'; // Varsayılan BIST kabul et
+  defaultWatchlist[0].items.unshift(sym);
+  input.value = '';
+  state.symbol = sym;
+  renderWatchlist();
+  loadMarketData();
+}
+
+function toggleMenu(id) {
+  document.querySelectorAll('.dropdown-menu').forEach(m => {
+    if (m.id !== id) m.classList.remove('show');
+  });
+  document.getElementById(id).classList.toggle('show');
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 4000);
+}
+
+setInterval(() => {
+  const now = new Date();
+  document.getElementById('clock-utc').textContent = now.toTimeString().split(' ')[0] + ' (UTC+3)';
+}, 1000);
+
+// BAŞLAT
+renderTimeframeButtons();
+renderWatchlist();
+resizeCanvas();
+loadMarketData();
+</script>
+</body>
+</html>
